@@ -1,11 +1,12 @@
 # Submissions
 
-One folder per entry, sent as a pull request. [SUBMITTING.md](../SUBMITTING.md) has the steps; `node tools/submissions-index.mjs` lists what has arrived.
+One folder per entry, sent as a pull request. `node tools/new-submission.mjs <slug>` makes the folder. [SUBMITTING.md](../SUBMITTING.md) has the steps; `node tools/submissions-index.mjs` lists what has arrived.
 
 ```
 submissions/<slug>/
   SUBMISSION.md     the card: entry, version, model, condition, hours, seeds_run, date, relationship, setup, changes (copy SUBMISSION.template.md)
   adapter.mjs       your adapter (plus any helper files it imports, no node_modules)
+  badge.svg         optional: `node tools/badge.mjs submissions/<slug>`, for your own README
   runs/<name>/      one folder per seed, as `node tools/publish-run.mjs runs/<name> published/` writes it
 ```
 
