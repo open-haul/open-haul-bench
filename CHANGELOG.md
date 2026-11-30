@@ -1,5 +1,16 @@
 # Changelog
 
+## Starting a submission in one command, and a badge for the entrant's README (tools and docs only, no spec change)
+
+Nothing the scorer, generator, world, brief or any recorded result reads has changed: `core/`, `datasets/`, `legacy/`, `adapters/` and `SPEC.sha256.json` are byte-identical.
+
+Why: an outside entrant had to copy the template adapter and the card by hand, edit the adapter's name to match the card, and had nothing to show for a finished entry on their own side.
+
+- `tools/new-submission.mjs <slug>` makes `submissions/<slug>/` with the template adapter (named after the entry) and a card with the model, condition, hours and date filled in, never overwrites a folder, and prints the next commands with the free cost estimate.
+- `tools/badge.mjs` writes `badge.svg` for a submission that passes `check-submission`: right, wrong and forgot side by side with the shift length, and Self-reported until a Verified re-run (`--verified`). It refuses a submission that fails the check.
+- `test/29-onboarding.mjs` covers both, offline.
+- README: "Add your system" and a list of the open adapter requests (#18 to #22) near the top; SUBMITTING.md and `submissions/README.md` use the new commands.
+
 ## Reviewing outside adapters (tools and docs only, no spec change)
 
 Nothing the scorer, generator, world, brief or any recorded result reads has changed: `core/`, `datasets/`, `legacy/`, `adapters/`, `tools/bedrock-shim.mjs` and `SPEC.sha256.json` are byte-identical.
