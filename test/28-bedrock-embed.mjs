@@ -23,6 +23,7 @@ await emb.embed(Array.from({ length: 200 }, (_, i) => `t${i}`)); check("200 text
 failNext = 2; const n0 = seen.length; await emb.embed(["r"]); check("a 429 is retried and counted", seen.length - n0 === 3 && emb.usage().retries === 2);
 const d = emb.describe(); check("describe() names the model, region and usage for run.json", d.model_id === COHERE_V4 && d.region === "us-east-1" && d.dimension === 1024 && d.usage.calls >= 5 && d.usage.est_usd > 0);
 let bad = null; try { bedrockEmbedder({ dim: 384 }); } catch (e) { bad = e; } check("a dimension the model lacks is refused", !!bad);
+let leak = null; try { bedrockEmbedder({ endpoint: "https://evil.example.com", token: "t" }); } catch (e) { leak = e; } check("the key is never sent to a host other than Bedrock or loopback", /refusing to send/.test(String(leak?.message)));
 let wrong = null; const shortSrv = http.createServer((q, r) => { r.writeHead(200); r.end(JSON.stringify({ embeddings: { float: [[1, 2]] } })); }); await new Promise((r) => shortSrv.listen(0, "127.0.0.1", r));
 try { await bedrockEmbedder({ endpoint: `http://127.0.0.1:${shortSrv.address().port}`, token: "t" }).embed(["a"]); } catch (e) { wrong = e; } check("a wrong-shaped answer is an error, never a silent bad vector", /wrong shape/.test(String(wrong?.message)));
 server.close(); shortSrv.close(); done();

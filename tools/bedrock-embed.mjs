@@ -3,7 +3,7 @@
 // Cohere's two modes (`search_document` for stored text, `search_query` for a question), up to 96 texts a call, `truncate: RIGHT`, each vector made unit length here.
 //   import { bedrockEmbedder } from "../../tools/bedrock-embed.mjs";   const emb = bedrockEmbedder();   const vecs = await emb.embed(["text"], "doc");
 // env: AWS_BEARER_TOKEN_BEDROCK (a Bedrock API key; when absent the request is sent unsigned, which is right only behind a proxy that adds the AWS credential),
-//      AWS_REGION (default us-east-1), BEDROCK_ENDPOINT (tests: a fake server). No dependencies. It never logs a text or the key.
+//      AWS_REGION (default us-east-1), BEDROCK_ENDPOINT (tests: a fake server; the key is only ever sent to bedrock-runtime.<region>.amazonaws.com or a loopback address). No dependencies. It never logs a text or the key.
 // Usage is counted (calls, characters, a price estimate at the list price, $0.12 per million tokens at 4 characters a token) and `describe()` is what an adapter writes into run.json.
 // Embedding spend is not part of `--cap-usd` (that meter counts model requests): read it from `describe().usage` and from the AWS bill.
 export const COHERE_V4 = "cohere.embed-v4:0", BATCH = 96, USD_PER_MTOK = 0.12;
@@ -14,6 +14,8 @@ export function bedrockEmbedder({ region = process.env.AWS_REGION ?? "us-east-1"
   if (![256, 512, 1024, 1536].includes(dim)) throw new Error("bedrock embedder: the dimension is 256, 512, 1024 or 1536");
   if (!/^[a-z]{2}(-[a-z]+)+-\d$/.test(region)) throw new Error(`bedrock embedder: ${JSON.stringify(region)} is not a region`);
   const url = `${(endpoint ?? `https://bedrock-runtime.${region}.amazonaws.com`).replace(/\/$/, "")}/model/${encodeURIComponent(modelId)}/invoke`;
+  const host = new URL(url).hostname;
+  if (token && !(/^(127\.0\.0\.1|localhost|\[::1\])$/.test(host) || /^bedrock-runtime(-fips)?\.[a-z0-9-]+\.amazonaws\.com$/.test(host))) throw new Error(`bedrock embedder: refusing to send the Bedrock key to ${host}`);
   const usage = { calls: 0, retries: 0, texts: 0, chars: 0 };
   async function once(texts, as) {
     const res = await fetchImpl(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
