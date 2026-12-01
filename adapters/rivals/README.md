@@ -31,5 +31,6 @@ NODE_USE_ENV_PROXY=1 RIVAL_MODE=bedrock node run.mjs --adapter ./adapters/rivals
 ## Limits
 
 - Spend in the ledger is priced from `tools/prices-haiku-5-5.json`, the Anthropic API price sheet (5x above 100K prompt tokens). Bedrock's own price sheet is not checked, so your cloud bill is the final number.
+- Systems that need embeddings use `tools/bedrock-embed.mjs`: Cohere Embed v4 (`cohere.embed-v4:0`) on Bedrock in us-east-1, 1024-number float vectors, `search_document` for stored text and `search_query` for a question, the same model and request the Argentic engine uses. An adapter writes `embedder.describe()` into `run.json` (`amendRunJson(root, { embedder: emb.describe() })`). Embedding spend is not counted by `--cap-usd`; it is in `describe().usage` and on the AWS bill.
 - The Bedrock shim answers `count_tokens` with an estimate and maps every requested model name to the one configured Bedrock model.
 - Offline tests, free to run: `npm run test:rivals`.
