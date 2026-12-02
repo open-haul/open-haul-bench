@@ -11,8 +11,8 @@ const frame = (headers, payload) => {
 };
 export const eventFrame = (evt) => frame({ ":event-type": "chunk", ":content-type": "application/json", ":message-type": "event" }, Buffer.from(JSON.stringify({ bytes: Buffer.from(JSON.stringify(evt)).toString("base64") })));
 
-export function startFakeBedrock({ port = 0, onRequest = null, failFirst = 0, respond = null } = {}) {   // respond(n, body, offeredToolNames) may return { content, stop } to script a reply, or nothing to play the default agent
-  let n = 0, tool = 0; const seen = [];
+export function startFakeBedrock({ port = 0, onRequest = null, failFirst = 0, respond = null, startAt = 0 } = {}) {   // respond(n, body, offeredToolNames) may return { content, stop } to script a reply, or nothing to play the default agent
+  let n = startAt, tool = startAt; const seen = [];
   const server = http.createServer(async (req, res) => {
     let b = Buffer.alloc(0); for await (const c of req) b = Buffer.concat([b, c]);
     const m = req.url.match(/^\/model\/([^/]+)\/(invoke|invoke-with-response-stream)$/);
