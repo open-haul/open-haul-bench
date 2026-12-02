@@ -5,7 +5,10 @@
    "id": "H1",
    "committed": "2026-12-01T22:20:09Z",
    "hash": "d8d0a3d78473a6eebb23c522ca526d4051a811058d94cd525a8763d4d6e7be15",
-   "revealed": null
+   "revealed": {
+    "seed": 87086716,
+    "salt": "09bb986a8919ba6f9451a7ffde015c75"
+   }
   },
   {
    "id": "H2",
