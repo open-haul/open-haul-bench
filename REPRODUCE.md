@@ -67,6 +67,9 @@ These go through Amazon Bedrock by default (the shim, `RIVAL_MODE=bedrock`; the 
 
 The commands above use seed 20261201. To reproduce the second published seed, pass `--seed 20261217` instead, with the same caps. The raw files of every published run (run settings, action log, grade, per-call rows and, for the rivals, the meter ledger) are at https://getargentic.com/research/, one dated page per run, each with a SHA-256 for every file. Run `node tools/validate-run.mjs` on a downloaded folder: it regenerates the scenario from the seed and reproduces the grade from the log.
 
+## Durable runs
+A run that is killed, or whose machine goes away, continues instead of starting over: `node run.mjs argentic --resume <the same flags>` in the same `--root`. With `--resume`, spend past `--cap-usd` pauses the run (exit 76) rather than ending it, and the same command with a higher cap continues it. A resumed run says so in `run.json` (`resumes`), and the extra cost of writing the prompt cache again after a resume is recorded apart as `resume_overhead_usd` and left out of `cost_usd_reported`. The scenario, scoring and every recorded number are the same as for a run that was never stopped.
+
 ## Check and compare
 
 ```
