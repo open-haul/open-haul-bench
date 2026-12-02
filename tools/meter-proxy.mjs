@@ -9,7 +9,7 @@
 // Row fields: t (ISO), n (request number), entry, model, status, stream, ttfb_ms, latency_ms, tokens: {input (uncached), output, cache_read, cache_write}, usd, cursor (events delivered so far, from the world file),
 // compaction (null, or {n, input, output} when the API compacted inside this request: those tokens are already in `tokens` and `usd`), n_messages, system_chars, n_tools, kind ("main" = the request offers next_event, "other" = a framework background request), has_cache_control.
 import http from "node:http";
-import { appendFileSync, readFileSync, existsSync } from "node:fs";
+import { appendFileSync, readFileSync, existsSync, truncateSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -51,8 +51,11 @@ function withIterations(u, iterations, price) {
   return { u: t, usd, compaction: c.n ? c : null };
 }
 
-export function startMeterProxy({ upstream, ledgerFile, entry, worldFile = null, prices = process.env.MODEL_PRICES, port = 0, fetchImpl = fetch, maxContext = null }) {
+// restore: continue a ledger a stopped run left behind. Request numbers carry on and the spend is the sum of the rows already there (summed in file order, so a resumed run's total equals an unbroken run's to the last digit).
+// A row a kill cut in half is dropped first, so the next row starts on a clean line.
+export function startMeterProxy({ upstream, ledgerFile, entry, worldFile = null, prices = process.env.MODEL_PRICES, port = 0, fetchImpl = fetch, maxContext = null, restore = false }) {
   const price = tieredPrice(prices); let n = 0, totalUsd = 0;
+  if (restore && existsSync(ledgerFile)) { const t = readFileSync(ledgerFile, "utf8"), cut = t.lastIndexOf("\n") + 1; if (cut < t.length) truncateSync(ledgerFile, Buffer.byteLength(t.slice(0, cut))); for (const l of t.slice(0, cut).split("\n")) if (l) { try { const r = JSON.parse(l); n++; totalUsd += r.usd ?? 0; } catch { /* a damaged row is not counted */ } } }
   const cursor = () => { try { return existsSync(worldFile) ? JSON.parse(readFileSync(worldFile, "utf8")).cursor : null; } catch { return null; } };
   const server = http.createServer(async (req, res) => {
     const t0 = Date.now(); let body = Buffer.alloc(0); for await (const ch of req) body = Buffer.concat([body, ch]);
