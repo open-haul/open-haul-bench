@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { Stop } from "../../core/adapter.mjs";
 import { startGateway } from "./gateway.mjs";
 import { amendRunJson } from "./run-config.mjs";
+import { openDurableState } from "./deepagents/durable-state.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)), daDir = join(here, "deepagents");
 const req = createRequire(join(daDir, "package.json"));
@@ -32,10 +33,12 @@ export default {
     const { createDeepAgent, computeSummarizationDefaults, CompositeBackend, StateBackend, StoreBackend } = await import(req.resolve("deepagents"));
     const { ChatAnthropic } = await import(req.resolve("@langchain/anthropic"));
     const { tool } = await import(req.resolve("@langchain/core/tools"));
-    const { MemorySaver, InMemoryStore } = await import(req.resolve("@langchain/langgraph"));
     // THINKING_BINDING (drop_block): the API's own remedy for "Invalid signature in thinking block ... bound to a different conversation", which the package's emergency summarization retry can trigger (it keeps recent messages whose thinking blocks were bound to the dropped prefix). Set per run by the runner; recorded in rival_config.
     const thinkingBinding = process.env.THINKING_BINDING || null;
-    const gw = (await startGateway({ dir: dir ?? process.cwd(), entry: "deepagents-memory", model, event, bedrock: thinkingBinding ? { thinkingBinding } : {} })).attach(budget, checkpoint);
+    // Durable state (see deepagents/durable-state.mjs): LangGraph's SQLite checkpointer plus the memory store written through to the same file, in <run dir>/da-state/ (DA_STATE_DIR overrides).
+    // A run folder that already holds a state file RESUMES: same thread, same memory, the graph continues from its newest checkpoint.
+    const state = await openDurableState({ dir: process.env.DA_STATE_DIR ?? join(dir ?? process.cwd(), "da-state"), req });
+    const gw = (await startGateway({ dir: dir ?? process.cwd(), entry: "deepagents-memory", model, event, bedrock: thinkingBinding ? { thinkingBinding } : {} })).attach(budget, () => { state.flush(); checkpoint?.(); });
     const abort = new AbortController(); let stopErr = null;
     const onStop = (e) => { if (!stopErr) { stopErr = e; log(`stopping: ${e.reason}`); setTimeout(() => abort.abort(), 50); } };
     const lcTools = gw.guard(tools, onStop).map((t) => tool(async (args) => {
@@ -47,13 +50,12 @@ export default {
     if (windowTokens) Object.defineProperty(llm, "profile", { value: { ...llm.profile, maxInputTokens: windowTokens }, configurable: true });
     const defaults = computeSummarizationDefaults(llm);
     // memory: the documented CompositeBackend (default StateBackend, "/memories/" routed to a StoreBackend over an in-memory store), seeded the documented way, loaded through createDeepAgent's `memory` option
-    const store = new InMemoryStore();
+    const store = state.store;
     const memoryBackend = new StoreBackend({ store, namespace: NAMESPACE });
-    const seeded = await memoryBackend.write(STORE_KEY, SEED);
-    if (seeded?.error) throw new Error(`could not seed ${MEMORY_PATH}: ${seeded.error}`);
+    if (!state.resumed) { const seeded = await memoryBackend.write(STORE_KEY, SEED); if (seeded?.error) throw new Error(`could not seed ${MEMORY_PATH}: ${seeded.error}`); }
     const backend = new CompositeBackend(new StateBackend(), { "/memories/": memoryBackend });
-    const agent = createDeepAgent({ model: llm, tools: lcTools, systemPrompt: system, checkpointer: new MemorySaver(), store, backend, memory: [MEMORY_PATH] });
-    const thread = { configurable: { thread_id: `longshift-${Date.now()}` }, recursionLimit: 100000, signal: abort.signal };
+    const agent = createDeepAgent({ model: llm, tools: lcTools, systemPrompt: system, checkpointer: state.saver, store, backend, memory: [MEMORY_PATH] });
+    const thread = { configurable: { thread_id: state.threadId }, recursionLimit: 100000, signal: abort.signal };
     const cfg = { rival: "deepagents", arm: "deepagents-memory", versions: versions(), mode: gw.mode, model: model.id, thinking_block_binding: thinkingBinding ? { prefix_mismatch_behavior: thinkingBinding, beta: "thinking-binding-controls-2026-08-01", source: "the API error message for the 400 (Invalid `signature` in `thinking` block); an Anthropic API setting, not a Deep Agents option", applied_by: "tools/bedrock-shim.mjs (absent thinking becomes adaptive, the model default)" } : null, provider: gw.mode === "bedrock" ? `AWS Bedrock ${gw.shim?.modelId ?? ""} (${process.env.AWS_REGION ?? "us-east-1"})`.replace("  "," ") : "Anthropic API (direct)",
       memory: { option: `memory: ["${MEMORY_PATH}"]`, backend: "CompositeBackend(StateBackend default, { '/memories/': StoreBackend })", store: "InMemoryStore (the docs' local-development store)", namespace: NAMESPACE, namespace_note: "static namespace: a library call has no assistant id", seed: SEED, loaded: "once per thread, by the package's memory middleware", prompt: "the package's own <agent_memory> and <memory_guidelines>; nothing added by the harness" },
       summarization: { trigger: defaults.trigger, keep: defaults.keep, truncate_args: defaults.truncateArgsSettings, source: windowTokens ? `computeSummarizationDefaults(llm), unchanged, with the profile window set to ${windowTokens}` : "computeSummarizationDefaults(llm), unchanged" },
@@ -61,7 +63,7 @@ export default {
     amendRunJson(dir ?? process.cwd(), { rival_config: cfg });
     event({ type: "rival_config", ...cfg });
     const timer = setInterval(() => { try { const s = gw.drain(budget); if (s) onStop(s); } catch (e) { onStop(e instanceof Stop ? e : new Stop(`meter error: ${String(e?.message ?? e).slice(0, 120)}`)); } }, 1000);
-    let input = { messages: [{ role: "user", content: task }] }, nudges = 0;
+    let input = state.resumed ? null : { messages: [{ role: "user", content: task }] }, nudges = 0;   // null = continue the graph from its newest checkpoint
     try {
       for (;;) {
         try { await agent.invoke(input, thread); }
@@ -81,6 +83,7 @@ export default {
       let mem = null; try { const items = await store.search(NAMESPACE, { limit: 1000 }); const agentsMd = items.find((i) => i.key === STORE_KEY); mem = { files: items.map((i) => i.key), agents_md_chars: String(Array.isArray(agentsMd?.value?.content) ? agentsMd.value.content.join("\n") : agentsMd?.value?.content ?? "").length }; } catch { /* store unreadable: leave null */ }
       event({ type: "rival_end", ledger_rows: gw.rowsSeen(), api_errors: gw.errors(), usd: gw.totalUsd(), stop: s?.reason ?? null, summarization_event_in_state: summarized, memory_at_end: mem });
       await gw.close();
+      state.close();
     }
   },
 };
