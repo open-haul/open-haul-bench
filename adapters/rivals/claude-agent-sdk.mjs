@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { Stop } from "../../core/adapter.mjs";
-import { startGateway, STOP_TEXT } from "./gateway.mjs";
+import { startGateway, STOP_TEXT, storyClock } from "./gateway.mjs";
 
 const SERVER = "ops";
 // JSON schema -> zod, for the shapes the world tools use (object, array, string, number, integer, boolean, enum)
@@ -48,7 +48,7 @@ export default {
     const env = { ...Object.fromEntries(KEEP.filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]])), CLAUDE_CONFIG_DIR: configDir, ANTHROPIC_API_KEY: gw.apiKey, ANTHROPIC_BASE_URL: gw.url,
       NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost", ANTHROPIC_DEFAULT_HAIKU_MODEL: model.id, ANTHROPIC_SMALL_FAST_MODEL: model.id, ANTHROPIC_MODEL: model.id,
       DISABLE_TELEMETRY: "1", DISABLE_ERROR_REPORTING: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1", MCP_TOOL_TIMEOUT: "3600000", MCP_TIMEOUT: "120000", ...(process.env.RIVAL_WINDOW ? { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(process.env.RIVAL_WINDOW) } : {}), ...(process.env.SDK_EXTRA_ENV ? JSON.parse(process.env.SDK_EXTRA_ENV) : {}) };
-    event({ type: "rival_config", rival: "claude-agent-sdk", sdk_version: sdkVersion(), mode: gw.mode, context_management: process.env.RIVAL_WINDOW ? `default (auto-compaction), CLAUDE_CODE_AUTO_COMPACT_WINDOW=${process.env.RIVAL_WINDOW}` : "default (auto-compaction)", window_tokens: process.env.RIVAL_WINDOW ? Number(process.env.RIVAL_WINDOW) : null, builtin_tools: "off", setting_sources: "none", model: model.id });
+    event({ type: "rival_config", rival: "claude-agent-sdk", sdk_version: sdkVersion(), mode: gw.mode, context_management: process.env.RIVAL_WINDOW ? `default (auto-compaction), CLAUDE_CODE_AUTO_COMPACT_WINDOW=${process.env.RIVAL_WINDOW}` : "default (auto-compaction)", window_tokens: process.env.RIVAL_WINDOW ? Number(process.env.RIVAL_WINDOW) : null, builtin_tools: "off", setting_sources: "none", model: model.id, story_clock: storyClock("the date, as a line 'Today's date is YYYY-MM-DD.' that Claude Code adds to the first user turn from the machine's clock; no setting changes it, so it is the real date and not a shift date") });
     let sessionId = null, nudges = 0, sawInit = false;
     const pass = async (prompt, resume) => {
       const q = query({ prompt, options: { model: model.id, systemPrompt: system, tools: [], allowedTools: [`mcp__${SERVER}__*`], mcpServers: { [SERVER]: server }, settingSources: [], persistSession: true,

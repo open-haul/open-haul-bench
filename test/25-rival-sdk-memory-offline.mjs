@@ -6,11 +6,13 @@ import { join } from "node:path";
 import { runAdapter } from "../core/adapter.mjs";
 import { startFakeBedrock } from "./fake-bedrock.mjs";
 import { check, done } from "./kit.mjs";
+import { clockAudit, auditChecks } from "./clock-audit.mjs";
 const root = mkdtempSync(join(tmpdir(), "longshift-t25-")), outside = join(tmpdir(), `longshift-t25-outside-${process.pid}.md`);
 let first = null, memDir = null; const results = {};
 const use = (id, name, input) => ({ content: [{ type: "tool_use", id, name, input }] });
+const audit = clockAudit();
 const fake = await startFakeBedrock({
-  onRequest: (j) => { if (!first && j.tools?.length) first = j; for (const m of j.messages ?? []) if (m.role === "user" && Array.isArray(m.content)) for (const b of m.content) if (b.type === "tool_result" && /^toolu_t25/.test(b.tool_use_id)) results[b.tool_use_id] = { text: JSON.stringify(b.content), is_error: !!b.is_error }; },
+  onRequest: (j) => { audit.onRequest(j); if (!first && j.tools?.length) first = j; for (const m of j.messages ?? []) if (m.role === "user" && Array.isArray(m.content)) for (const b of m.content) if (b.type === "tool_result" && /^toolu_t25/.test(b.tool_use_id)) results[b.tool_use_id] = { text: JSON.stringify(b.content), is_error: !!b.is_error }; },
   respond: (n, j) => {
     memDir ??= (JSON.stringify(j.system ?? "") + JSON.stringify((j.messages ?? [])[0] ?? "")).match(/(\/[^\s"\\]*\/projects\/[^\s"\\]*\/memory\/?)/)?.[1] ?? null;
     if (n === 6 && memDir) return use("toolu_t25_index", "Write", { file_path: join(memDir, "MEMORY.md"), content: "- [orders](orders.md): standing orders\n" });
@@ -31,4 +33,5 @@ check("a write into the auto memory folder works unattended and lands as MEMORY.
 check("a write outside the run's folders is refused", results.toolu_t25_outside?.is_error === true && !existsSync(outside), JSON.stringify(results.toolu_t25_outside));
 check("rival_config records the tools, their scope and the vendor docs, in the event and in run.json beside the harness's fields", cfg?.builtin_tools?.join() === "Read,Write,Edit,Glob,Grep" && /only inside/.test(cfg.builtin_tools_scope ?? "") && /code\.claude\.com/.test(cfg.docs?.auto_memory ?? "") && runJson.rival_config?.arm === "claude-agent-sdk-memory" && runJson.scenario_sha256 && runJson.adapter === "rival-claude-agent-sdk-memory");
 check("every request reached Bedrock as the one configured model", fake.seen.length > 50 && fake.seen.every((x) => x.model === "global.anthropic.claude-haiku-5-5" && x.bad_fields.length === 0));
+auditChecks(check, audit, ["iso"], "Claude Agent SDK with memory");
 rmSync(outside, { force: true }); await fake.close(); done();

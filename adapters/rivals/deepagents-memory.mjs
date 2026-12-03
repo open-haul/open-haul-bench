@@ -20,7 +20,7 @@ import { join, dirname } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { Stop, Pause, ResumeMismatch } from "../../core/adapter.mjs";
-import { startGateway, STOP_TEXT } from "./gateway.mjs";
+import { startGateway, STOP_TEXT, storyClock } from "./gateway.mjs";
 import { tieredPrice } from "../../tools/meter-proxy.mjs";
 import { amendRunJson } from "./run-config.mjs";
 import { openDurableState } from "./deepagents/durable-state.mjs";
@@ -109,7 +109,7 @@ export default {
       memory: { option: `memory: ["${MEMORY_PATH}"]`, backend: "CompositeBackend(StateBackend default, { '/memories/': StoreBackend })", store: "InMemoryStore (the docs' local-development store)", namespace: NAMESPACE, namespace_note: "static namespace: a library call has no assistant id", seed: SEED, loaded: "once per thread, by the package's memory middleware", prompt: "the package's own <agent_memory> and <memory_guidelines>; nothing added by the harness" },
       summarization: { trigger: defaults.trigger, keep: defaults.keep, truncate_args: defaults.truncateArgsSettings, source: windowTokens ? `computeSummarizationDefaults(llm), unchanged, with the profile window set to ${windowTokens}` : "computeSummarizationDefaults(llm), unchanged" },
       ...(durable ? { durable: { graph: "LangGraph SqliteSaver, durability sync (da-state/da-state.sqlite)", world: "rebuilt from a keyed tool-call journal in the same file (key = the model's tool_call_id)", meter: "ledger.jsonl continued: request count, spend and reported rows restored", pause: "RunControl.requestDrain at --cap-usd: the step in flight finishes and is saved, exit 76", memory_commit: "memory-store writes are committed in the same statement as the step that made them" } } : {}),
-      window_tokens: windowTokens, profile_max_input_tokens: llm.profile?.maxInputTokens ?? null, prompt_caching: "shipped anthropicPromptCachingMiddleware", file_offload: "shipped filesystem middleware (tool results over 20,000 tokens), StateBackend", recursion_limit: 100000, docs: DOCS };
+      window_tokens: windowTokens, profile_max_input_tokens: llm.profile?.maxInputTokens ?? null, prompt_caching: "shipped anthropicPromptCachingMiddleware", file_offload: "shipped filesystem middleware (tool results over 20,000 tokens), StateBackend", recursion_limit: 100000, story_clock: storyClock("none in any request. The package stamps its stored files and the summarization history file header ('## Summarized at ...') with the machine's time; the model sees that only if it reads that file"), docs: DOCS };
     try { amendRunJson(dir ?? process.cwd(), { rival_config: cfg }); } catch (e) { if (!durable?.resuming) throw e; }   // a resume keeps the first launch's rival_config (the harness carries it across its own rewrite of run.json)
     event({ type: "rival_config", ...cfg });
     const timer = setInterval(() => { try { const s = gw.drain(budget); if (s) onStop(s); } catch (e) { onStop(e instanceof Stop ? e : new Stop(`meter error: ${String(e?.message ?? e).slice(0, 120)}`)); } }, 1000);
