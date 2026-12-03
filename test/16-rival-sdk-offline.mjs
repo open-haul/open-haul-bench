@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { runAdapter } from "../core/adapter.mjs";
 import { startFakeBedrock } from "./fake-bedrock.mjs";
 import { check, done } from "./kit.mjs";
+import { clockAudit, auditChecks } from "./clock-audit.mjs";
 const root = mkdtempSync(join(tmpdir(), "longshift-t16-"));
-const fake = await startFakeBedrock();
+const audit = clockAudit(), fake = await startFakeBedrock({ onRequest: audit.onRequest });
 process.env.BEDROCK_ENDPOINT = fake.url; process.env.RIVAL_MODE = "bedrock"; process.env.AWS_BEARER_TOKEN_BEDROCK = "test";
 process.env.SDK_EXTRA_ENV = JSON.stringify({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "30000" });
 const { default: adapter } = await import("../adapters/rivals/claude-agent-sdk.mjs");
@@ -17,4 +18,5 @@ check("the whole shift runs through the SDK, the shim and the proxy", s.complete
 check("every request reached Bedrock as the one configured model, with Bedrock's body", fake.seen.length > 50 && fake.seen.every((x) => x.model === "global.anthropic.claude-haiku-5-5" && x.version === "bedrock-2023-05-31" && x.bad_fields.length === 0));
 check("the ledger holds every request and the run's spend comes from it", rows.length === fake.count() && s.spent_usd > 0 && Math.abs(s.spent_usd - rows.reduce((a, x) => a + x.usd, 0)) < 1e-4, `${rows.length} rows, ${fake.count()} requests, $${s.spent_usd}`);
 check("the model is offered tools on most requests", fake.seen.filter((x) => x.has_tools).length > 0);
+auditChecks(check, audit, ["iso"], "Claude Agent SDK");
 await fake.close(); done();

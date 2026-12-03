@@ -28,6 +28,10 @@ NODE_USE_ENV_PROXY=1 RIVAL_MODE=bedrock node run.mjs --adapter ./adapters/rivals
 
 `RIVAL_MODE=anthropic` skips the shim and sends to the Anthropic API instead: `RIVAL_MODE=anthropic MODEL_KEY=<your key> UPSTREAM=https://api.anthropic.com node run.mjs --adapter ...`. For Bedrock, set `AWS_BEARER_TOKEN_BEDROCK`. Without it the shim sends requests unsigned, which only works behind a proxy that adds the AWS credential. For Letta, run `npm ci` in `adapters/rivals/letta` as well.
 
+## Story clock
+
+Every arm sees the shift's own date as `at` in each event. No rival package has a time input to pass `story.at()` to, and Claude Agent SDK and Letta show their model the machine's real date. The full table, and how it is checked, is in the top-level README under "Story clock and fairness".
+
 ## Limits
 
 - Spend in the ledger is priced from `tools/prices-haiku-5-5.json`, the Anthropic API price sheet (5x above 100K prompt tokens). Bedrock's own price sheet is not checked, so your cloud bill is the final number.
