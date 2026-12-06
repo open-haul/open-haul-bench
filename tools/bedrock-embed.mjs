@@ -1,6 +1,5 @@
 // Shared Cohere Embed v4 client for Amazon Bedrock, so every system that needs embeddings in this benchmark calls the same model the same way.
-// It is the request the Argentic engine makes (agent-lab hosted/src/embedder.ts, bedrock_embedder): InvokeModel on `cohere.embed-v4:0`, us-east-1, 1024-number float vectors,
-// Cohere's two modes (`search_document` for stored text, `search_query` for a question), up to 96 texts a call, `truncate: RIGHT`, each vector made unit length here.
+// InvokeModel on `cohere.embed-v4:0`, us-east-1, unit-length float vectors, Cohere's two input types (`search_document` for stored text, `search_query` for a question), up to 96 texts a call.
 //   import { bedrockEmbedder } from "../../tools/bedrock-embed.mjs";   const emb = bedrockEmbedder();   const vecs = await emb.embed(["text"], "doc");
 // env: AWS_BEARER_TOKEN_BEDROCK (a Bedrock API key; when absent the request is sent unsigned, which is right only behind a proxy that adds the AWS credential),
 //      AWS_REGION (default us-east-1), BEDROCK_ENDPOINT (tests: a fake server; the key is only ever sent to bedrock-runtime.<region>.amazonaws.com or a loopback address). No dependencies. It never logs a text or the key.
