@@ -72,7 +72,7 @@ export function replayRival(stack, p, W, mainCalls, k = {}) {
   return { usd, summ_usd: summUsd, compactions: n, first_call: firstCall, requests: mainCalls + n, over_long_share: over / mainCalls, mean_prompt: sum / mainCalls, peak };
 }
 
-// ---- Argentic: a bounded prompt, so cost per event, measured per day on the multi-day run (day 1 holds the base shift and is dearer than the days after it)
+// ---- Argentic: cost per event, measured per day on the multi-day run (day 1 holds the base shift and is dearer than the days after it)
 export function argenticRates(p) {
   const wire = p.usd.wire_over_repriced ?? 1;
   if (p.per_day) { const d1 = p.per_day[0], rest = p.per_day.slice(1), sc = { day1: p.day1_events, later: p.later_day_events };

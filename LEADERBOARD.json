@@ -37,7 +37,7 @@
     "9ced304823ffeec610ceb2c65ae4690c579a2cbb2c5bdcaa351b484820a7ad35"
    ],
    "runs_url": "https://getargentic.com/research/argentic-0-116-4-5-day-200k-window-nov28/",
-   "note": "Claude Haiku 5.5 on AWS Bedrock, local stack on scratch Postgres, client 0.10.0.",
+   "note": "Claude Haiku 5.5 on AWS Bedrock, local stack, client 0.10.0.",
    "id": "argentic-hosted-engine-0.116.4-5d12h-20261217",
    "listed": true
   },
@@ -141,7 +141,7 @@
     "91812f33b526f5e0fa1bcbb017e6f940bbd52c5b6eef58f65c37fd0cfa80778e"
    ],
    "runs_url": "https://getargentic.com/research/argentic-0-120-0-5-day-200k-window-h1-dec2/",
-   "note": "Claude Haiku 5.5 on AWS Bedrock, Cohere Embed v4, client 0.10.0, run on an EC2 box. Run by Argentic, who also wrote the benchmark."
+   "note": "Claude Haiku 5.5 on AWS Bedrock, client 0.10.0, run on an EC2 box. Run by Argentic, who also wrote the benchmark."
   },
   {
    "id": "langchain-deep-agents-with-memory-1.17.1-5d12h-87086716",
