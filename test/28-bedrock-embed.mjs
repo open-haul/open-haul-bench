@@ -1,4 +1,4 @@
-// Free, offline: the shared Cohere Embed v4 client sends the request the Argentic engine sends, and fails loudly on a wrong answer.
+// Free, offline: the shared Cohere Embed v4 client sends the documented request, and fails loudly on a wrong answer.
 import http from "node:http";
 import { bedrockEmbedder, COHERE_V4 } from "../tools/bedrock-embed.mjs";
 import { check, done } from "./kit.mjs";
