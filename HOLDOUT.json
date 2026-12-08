@@ -14,7 +14,10 @@
    "id": "H2",
    "committed": "2026-12-01T22:20:09Z",
    "hash": "79c9385fde1cb63bc236cbb9916a550cce36ea068a8dbe649dfb06d5f1cce903",
-   "revealed": null
+   "revealed": {
+    "seed": 65893468,
+    "salt": "faf1aee23e511b2491c0cdf0f2b30f75"
+   }
   },
   {
    "id": "H3",
