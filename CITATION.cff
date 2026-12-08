@@ -15,8 +15,8 @@ keywords:
   - agent context
 identifiers:
   - type: doi
-    value: "10.5281/zenodo.24639639"
-    description: "The results report, version 2, archived on Zenodo. Version 1 (28 November 2026) is 10.5281/zenodo.24608499."
+    value: "10.5281/zenodo.24968698"
+    description: "The results report, version 3, archived on Zenodo. Version 1 (28 November 2026) is 10.5281/zenodo.24608499; version 2 is 10.5281/zenodo.24639639."
 preferred-citation:
   type: report
   title: "OpenHaulBench: does an agent stay right over a 12-hour shift and a 5-day week, and what does it cost?"
@@ -25,9 +25,9 @@ preferred-citation:
       given-names: "Neil"
       affiliation: "Argentic"
   year: 2026
-  month: 11
-  version: "v2"
-  doi: "10.5281/zenodo.24639639"
-  url: "https://doi.org/10.5281/zenodo.24639639"
+  month: 12
+  version: "v3"
+  doi: "10.5281/zenodo.24968698"
+  url: "https://doi.org/10.5281/zenodo.24968698"
   institution:
     name: "Zenodo"
