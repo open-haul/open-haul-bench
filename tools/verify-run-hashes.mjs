@@ -3,7 +3,7 @@
 //   node tools/verify-run-hashes.mjs <prior run.json> [<new run.json>]
 // With one file it rebuilds the scenario from that run's own parameters (seed, hours, events per hour, days, window) with THIS checkout's code and compares every hash the harness records
 // (scenario, task pack, prompt, scoring, world, generator, util, and for multi-day runs the extension's). With two files it compares the two run.json files directly. Exits 1 on any difference.
-// Run it in the checkout the earlier run used (spec 0.3.0: commit 02ed9a5; spec 0.4.0: 367b133; spec 0.5.0: main), because the hashes are of that checkout's code.
+// Run it in the checkout the earlier run used (spec 0.3.0: commit 02ed9a5; spec 0.4.0: 367b133; spec 0.5.0: 326f3c2; spec 0.6.0: main), because the hashes are of that checkout's code.
 import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
