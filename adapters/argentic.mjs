@@ -55,7 +55,9 @@ export async function runArgentic({ name, root, seed = 20261201, hours = 12, den
     }
   }
   const client = new TrackClient({ apiKey, modelKey, baseUrl, timeoutMs: 900_000, fetch: patientFetch });
-  const tools = run.world.schemas().map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema, execute: async (args) => maybeJson(run.exec(t.name, args)) }));
+  // What each tool does, declared the way an MCP server lists it (annotations.readOnlyHint). Every tool but next_event changes the shift: an order is recorded, a message goes out, a job starts, an answer is given.
+  // next_event takes the next message off the queue and declares nothing. A client before 0.13 does not send the field. Scoring, tasks and the tools themselves are untouched.
+  const tools = run.world.schemas().map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema, ...(t.name !== "next_event" ? { annotations: { readOnlyHint: false } } : {}), execute: async (args) => maybeJson(run.exec(t.name, args)) }));
   const agent = `longshift-${name}`, known = new Set(run.world.schemas().map((t) => t.name));
   // what the client ledger holds: every tool call that was finished before the stop, with the answer it got
   const ledger = run.resuming ? (() => { try { return JSON.parse(readFileSync(run.P("private/client-state.json"), "utf8")).entries ?? {}; } catch { return {}; } })() : {};
