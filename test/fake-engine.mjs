@@ -2,7 +2,7 @@
 //   - the same Idempotency-Key with the same body gets the stored answer back (header Idempotent-Repeat: true) and costs nothing;
 //   - the same key with another body is 422 idempotency_key_reused;
 //   - a wake that stopped at its turn cap and is asked for again under its key would be CONTINUED by the real engine (another model call): this one counts that as `resumed_paid`, so a test can prove it never happens.
-// It also keeps a prompt cache like a provider's: a wake that follows another one reads the prompt from the cache and writes only its new 50 tokens; after a gap the whole prompt is written again. The test says when the cache has gone cold (POST /__cool: the run was stopped for a while); a freshly started engine is cold too. spent_usd is priced from that usage at the Haiku rates the harness uses.
+// It also keeps a prompt cache like a provider's: a wake that follows another one reads the prompt from the cache and writes only its new 50 tokens; after a gap the whole prompt is written again. The test says when the cache has gone cold (POST /__cool: the run was stopped for a while); a freshly started engine is cold too. Like the real API it reports no spend: the adapter prices the usage itself at the Haiku rates the harness uses.
 // Its "model" is a fixed policy over what it was sent (no network, no key, no cost): fetch the next event, answer a question with "42", reply to every third message, finish when the shift is over.
 // The state lives in a file (written atomically on every wake), the way the real engine's lives in its database, so the engine can be killed and restarted without losing a wake.
 // A body with an `at` (the shift's own time, ISO 8601) is kept in the wake's record (`ats`, GET /__ats). With --refuse-at the engine is one that does not know the field yet: 400, nothing stored, nothing paid.
@@ -13,7 +13,6 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 const [file, ...rest] = process.argv.slice(2), opt = (n, d) => { const i = rest.indexOf(`--${n}`); return i < 0 ? d : Number(rest[i + 1]); };
 const delay = opt("delay-ms", 10), downAfter = opt("down-after-paid", Infinity), refuseAt = rest.includes("--refuse-at");
-const PRICE = { in: 0.1, out: 0.5, cache_hit: 0.01, cache_write: 0.125 };
 const st = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { n_replays_at_last_paid: 0, keys: {}, agents: {}, paid: 0, replays: 0, resumed_paid: 0, wake_n: 0, ats: [] };
 let cold = true;   // in memory on purpose: a restarted engine is a gap too
 const save = () => { writeFileSync(`${file}.tmp`, JSON.stringify(st)); renameSync(`${file}.tmp`, file); };
@@ -51,8 +50,7 @@ const server = createServer(async (req, res) => {
   await new Promise((r) => setTimeout(r, delay));
   const body = JSON.parse(text), out = decide(decodeURIComponent(m[1]), body), n = ++st.wake_n; st.paid++;
   const P = 1000 + (n % 7) * 10, warm = !cold, read = warm ? P - 50 : 0, write = warm ? 50 : P; cold = false;
-  const usd = (20 * PRICE.out + read * PRICE.cache_hit + write * PRICE.cache_write) / 1e6;
-  const answer = { wake_id: `w${String(n).padStart(6, "0")}`, ...out, spent_usd: usd, turns: 1, usage: { prompt_tokens: P, output_tokens: 20, cache_hit_tokens: read, cache_write_tokens: write }, wake_at: null };
+  const answer = { wake_id: `w${String(n).padStart(6, "0")}`, ...out, turns: 1, usage: { prompt_tokens: P, output_tokens: 20, cache_hit_tokens: read, cache_write_tokens: write }, wake_at: null };
   st.keys[key] = { hash, answer }; st.ats.push({ n, at: body.at ?? null }); save();
   send(200, answer);
 });
