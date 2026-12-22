@@ -25,7 +25,7 @@ export default {
       if (finished()) { onStop(new Stop("finish")); return "The shift is already closed."; }
       const out = await t.execute(args ?? {}); return typeof out === "string" ? out : JSON.stringify(out);
     }, { name: t.name, description: t.description, schema: t.input_schema }));
-    const llm = new ChatAnthropic({ model: model.id, apiKey: gw.apiKey, anthropicApiUrl: gw.url, maxTokens: 2048, maxRetries: 6 });
+    const llm = new ChatAnthropic({ model: model.id, apiKey: gw.apiKey, anthropicApiUrl: gw.url, maxRetries: 6 });
     const trigger = parseCond(process.env.LC_TRIGGER), keep = parseCond(process.env.LC_KEEP);
     const mw = summarizationMiddleware({ model: llm, ...(trigger ? { trigger } : {}), ...(keep ? { keep } : {}) });
     const agent = createAgent({ model: llm, tools: lcTools, systemPrompt: system, middleware: [mw] });

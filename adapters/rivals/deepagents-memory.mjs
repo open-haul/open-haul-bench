@@ -15,7 +15,7 @@
 //      (each answer must come out as it did, or the resume is refused before any model call), and a call the graph asks for again after the restart (it re-runs the step it was in) is answered from the journal: nothing is executed twice;
 //   3. the meter: the ledger is continued (request count, spend, the rows already turned into metrics), so spend and the pause line carry across a restart.
 // A pause is LangGraph's own cooperative drain (RunControl.requestDrain): the graph finishes the step it is in, saves it and stops at the step boundary, so a pause loses no model call. A kill (SIGKILL, a lost box) can land while one model request is in flight: that one request is paid again on resume.
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -94,7 +94,14 @@ export default {
       try { state.journal.add({ key, tool: t.name, args: args ?? {}, result: text, call: durable.modelCalls() }); } catch (e) { throw halt(e); }
       return text;
     }, { name: t.name, description: t.description, schema: t.input_schema }));
-    const llm = new ChatAnthropic({ model: model.id, apiKey: gw.apiKey, anthropicApiUrl: gw.url, maxTokens: 2048, maxRetries: 6 });
+    // No reply limit is set: ChatAnthropic picks its own from the model name. A reply cut off at it, or left empty by it, is the package's result and the run goes on.
+    // Every summary the package asks for is copied to the run folder, so a person can read what the rival was left with. Listening changes no request. The package tags that call "nostream"; test/38 fails if a version stops doing so.
+    const recorder = { awaitHandlers: true, handleLLMEnd(output, _runId, _parentRunId, tags) {
+      if (!tags?.includes("nostream")) return;
+      const reply = output.generations?.[0]?.[0]?.message, text = String(reply?.text ?? "");
+      appendFileSync(join(dir ?? process.cwd(), "rival-summaries.jsonl"), JSON.stringify({ stop_reason: reply?.response_metadata?.stop_reason ?? null, output_tokens: reply?.usage_metadata?.output_tokens ?? null, chars: text.length, text }) + "\n");
+    } };
+    const llm = new ChatAnthropic({ model: model.id, apiKey: gw.apiKey, anthropicApiUrl: gw.url, maxRetries: 6, callbacks: [recorder] });
     const windowTokens = process.env.RIVAL_WINDOW ? Number(process.env.RIVAL_WINDOW) : null;   // same window condition as deepagents.mjs
     if (windowTokens) Object.defineProperty(llm, "profile", { value: { ...llm.profile, maxInputTokens: windowTokens }, configurable: true });
     const defaults = computeSummarizationDefaults(llm);
@@ -109,7 +116,7 @@ export default {
       memory: { option: `memory: ["${MEMORY_PATH}"]`, backend: "CompositeBackend(StateBackend default, { '/memories/': StoreBackend })", store: "InMemoryStore (the docs' local-development store)", namespace: NAMESPACE, namespace_note: "static namespace: a library call has no assistant id", seed: SEED, loaded: "once per thread, by the package's memory middleware", prompt: "the package's own <agent_memory> and <memory_guidelines>; nothing added by the harness" },
       summarization: { trigger: defaults.trigger, keep: defaults.keep, truncate_args: defaults.truncateArgsSettings, source: windowTokens ? `computeSummarizationDefaults(llm), unchanged, with the profile window set to ${windowTokens}` : "computeSummarizationDefaults(llm), unchanged" },
       ...(durable ? { durable: { graph: "LangGraph SqliteSaver, durability sync (da-state/da-state.sqlite)", world: "rebuilt from a keyed tool-call journal in the same file (key = the model's tool_call_id)", meter: "ledger.jsonl continued: request count, spend and reported rows restored", pause: "RunControl.requestDrain at --cap-usd: the step in flight finishes and is saved, exit 76", memory_commit: "memory-store writes are committed in the same statement as the step that made them" } } : {}),
-      window_tokens: windowTokens, profile_max_input_tokens: llm.profile?.maxInputTokens ?? null, prompt_caching: "shipped anthropicPromptCachingMiddleware", file_offload: "shipped filesystem middleware (tool results over 20,000 tokens), StateBackend", recursion_limit: 100000, story_clock: storyClock("none in any request. The package stamps its stored files and the summarization history file header ('## Summarized at ...') with the machine's time; the model sees that only if it reads that file"), docs: DOCS };
+      window_tokens: windowTokens, profile_max_input_tokens: llm.profile?.maxInputTokens ?? null, prompt_caching: "shipped anthropicPromptCachingMiddleware", file_offload: "shipped filesystem middleware (tool results over 20,000 tokens), StateBackend", recursion_limit: 100000, reply_limit: { max_tokens: llm.maxTokens, source: "ChatAnthropic's own default for this model; a cut-off or empty reply under it is left as the result" }, story_clock: storyClock("none in any request. The package stamps its stored files and the summarization history file header ('## Summarized at ...') with the machine's time; the model sees that only if it reads that file"), docs: DOCS };
     try { amendRunJson(dir ?? process.cwd(), { rival_config: cfg }); } catch (e) { if (!durable?.resuming) throw e; }   // a resume keeps the first launch's rival_config (the harness carries it across its own rewrite of run.json)
     event({ type: "rival_config", ...cfg });
     const timer = setInterval(() => { try { const s = gw.drain(budget); if (s) onStop(s); } catch (e) { onStop(e instanceof Stop ? e : new Stop(`meter error: ${String(e?.message ?? e).slice(0, 120)}`)); } }, 1000);
@@ -138,8 +145,11 @@ export default {
       const s = gw.drain(budget);
       let summarized = null; try { const st = await agent.getState({ configurable: thread.configurable }); const ev = st?.values?._summarizationEvent; summarized = ev ? { cutoffIndex: ev.cutoffIndex, file: ev.filePath ?? null } : false; } catch { /* state unreadable: leave null */ }
       // what the agent kept in memory: files in the memory namespace and the size of AGENTS.md, so a run shows whether the memory was used at all
-      let mem = null; try { const items = await store.search(NAMESPACE, { limit: 1000 }); const agentsMd = items.find((i) => i.key === STORE_KEY); mem = { files: items.map((i) => i.key), agents_md_chars: String(Array.isArray(agentsMd?.value?.content) ? agentsMd.value.content.join("\n") : agentsMd?.value?.content ?? "").length }; } catch { /* store unreadable: leave null */ }
-      event({ type: "rival_end", ledger_rows: gw.rowsSeen(), api_errors: gw.errors(), usd: gw.totalUsd(), stop: s?.reason ?? null, summarization_event_in_state: summarized, memory_at_end: mem });
+      let mem = null; try { const items = await store.search(NAMESPACE, { limit: 1000 }); writeFileSync(join(dir ?? process.cwd(), "rival-memory-at-end.md"), items.map((i) => `## ${i.key}\n\n${[i.value?.content ?? ""].flat().join("\n")}\n`).join("\n")); const agentsMd = items.find((i) => i.key === STORE_KEY); mem = { files: items.map((i) => i.key), agents_md_chars: String(Array.isArray(agentsMd?.value?.content) ? agentsMd.value.content.join("\n") : agentsMd?.value?.content ?? "").length }; } catch { /* store unreadable: leave null */ }
+      // counted from the run's own files, so a resumed run counts all of it
+      const lines = (f) => { try { return readFileSync(join(dir ?? process.cwd(), f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+      const atLimit = (x) => x.stop_reason === "max_tokens", summaries = lines("rival-summaries.jsonl");
+      event({ type: "rival_end", ledger_rows: gw.rowsSeen(), api_errors: gw.errors(), replies_cut_off: lines("ledger.jsonl").filter(atLimit).length, summaries: { asked: summaries.length, cut_off: summaries.filter(atLimit).length, empty: summaries.filter((x) => !x.text.trim()).length }, usd: gw.totalUsd(), stop: s?.reason ?? null, summarization_event_in_state: summarized, memory_at_end: mem });
       await gw.close();
       state.close();
     }
