@@ -1,0 +1,11 @@
+{
+  "name": "open-haul-bench-argentic-one-line",
+  "private": true,
+  "type": "module",
+  "description": "Argentic's one-line setup inside the Vercel AI SDK, run on OpenHaulBench. Own folder so its pinned packages do not move any other entry's.",
+  "dependencies": {
+    "@ai-sdk/anthropic": "4.0.128",
+    "@argentic-ai/client": "0.20.0",
+    "ai": "7.1.20"
+  }
+}
